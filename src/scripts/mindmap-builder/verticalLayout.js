@@ -249,15 +249,17 @@ export function createVerticalLayout(runtimeContext) {
           a.endBinding?.elementId === child.id,
       );
       if (arrow) {
+        const eaChild = runtimeContext.ea.getElement(child.id);
         const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
         const childCenterY = childBox.minY + childBox.height / 2;
         const parentCenterY = boxY + boxHeight / 2;
         const isChildBelow = childCenterY > parentCenterY;
-        // Arrows attach to the middle of each footprint's facing edge.
+        // Outgoing edges leave from the parent footprint's facing edge; the
+        // incoming end stays on the child's real text/shape edge.
         const sX = boxCenterX;
         const sY = isChildBelow ? boxBottom : boxY;
-        const eX = childBox.minX + childBox.width / 2;
-        const eY = isChildBelow ? childBox.minY : childBox.maxY;
+        const eX = eaChild.x + eaChild.width / 2;
+        const eY = isChildBelow ? eaChild.y : eaChild.y + eaChild.height;
         runtimeContext.configureArrow({
           arrowId: arrow.id,
           isChildBelow,

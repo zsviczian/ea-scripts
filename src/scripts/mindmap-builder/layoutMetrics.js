@@ -13,24 +13,43 @@ export function createLayoutMetrics(runtimeContext) {
 
   let layoutFootprints = null;
 
-  const isMindmapStructuralElement = (el) =>
+  const hasBranchArrowConnection = (el, allElements) =>
+    Boolean(
+      el &&
+        allElements?.some(
+          (a) =>
+            a.type === "arrow" &&
+            a.customData?.isBranch &&
+            (a.startBinding?.elementId === el.id || a.endBinding?.elementId === el.id),
+        ),
+    );
+
+  // A mindmapOrder label without any branch arrow is not part of this tree
+  // (e.g. an orphan label grouped as annotation); treat it like decoration
+  // instead of letting it claim group ownership.
+  const isConnectedMindmapNode = (el, allElements) =>
+    Boolean(
+      el &&
+        (el.customData?.growthMode ||
+          (typeof el.customData?.mindmapOrder !== "undefined" &&
+            hasBranchArrowConnection(el, allElements))),
+    );
+
+  const isMindmapStructuralElement = (el, allElements) =>
     Boolean(
       el?.customData?.isBranch ||
         el?.customData?.growthMode ||
         el?.customData?.isBoundary ||
-        typeof el?.customData?.mindmapOrder !== "undefined",
+        isConnectedMindmapNode(el, allElements),
     );
-
-  const isMindmapNodeElement = (el) =>
-    Boolean(el?.customData?.growthMode || typeof el?.customData?.mindmapOrder !== "undefined");
 
   // A node's layout footprint includes only the node itself and non-mindmap
   // elements grouped with it (handwriting, loose text, images, shapes, etc.).
   // Branch arrows, boundaries, fold indicators, and other mindmap nodes are
   // structural scene elements and must never inflate the footprint.
-  const isFootprintDecoration = (el, node) => {
+  const isFootprintDecoration = (el, node, allElements) => {
     if (!el || el.id === node.id || el.isDeleted) return false;
-    if (isMindmapStructuralElement(el)) return false;
+    if (isMindmapStructuralElement(el, allElements)) return false;
     if (node.customData?.foldIndicatorId && el.id === node.customData.foldIndicatorId) return false;
     return true;
   };
@@ -50,11 +69,11 @@ export function createLayoutMetrics(runtimeContext) {
           (el.id === node.id || el.groupIds?.some((gid) => gid === groupId)),
       );
       const structuralCount = members.filter(
-        (el) => el.id === node.id || isMindmapNodeElement(el),
+        (el) => el.id === node.id || isConnectedMindmapNode(el, allElements),
       ).length;
       if (structuralCount !== 1) return;
       members.forEach((el) => {
-        if (el.id === node.id || isFootprintDecoration(el, node)) {
+        if (el.id === node.id || isFootprintDecoration(el, node, allElements)) {
           collected.set(el.id, el);
         }
       });

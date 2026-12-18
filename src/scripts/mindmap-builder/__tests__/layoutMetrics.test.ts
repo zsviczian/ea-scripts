@@ -236,7 +236,31 @@ it("ignores attachments shared through a group that spans multiple mindmap nodes
   const sharedInk = decoration("shared", 300, 0, 80, 120, ["gBranch"]);
   const ownInk = decoration("own", -10, -20, 30, 60, ["gBranch", "gA"]);
   nodeA.groupIds = ["gBranch", "gA"];
-  const elements = [nodeA, nodeB, sharedInk, ownInk];
+  const linkA = {
+    id: "linkA",
+    type: "arrow",
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+    groupIds: ["gBranch"],
+    customData: { isBranch: true },
+    startBinding: { elementId: "root" },
+    endBinding: { elementId: "a" },
+  } as unknown as ExcalidrawElement;
+  const linkB = {
+    id: "linkB",
+    type: "arrow",
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+    groupIds: ["gBranch"],
+    customData: { isBranch: true },
+    startBinding: { elementId: "root" },
+    endBinding: { elementId: "b" },
+  } as unknown as ExcalidrawElement;
+  const elements = [nodeA, nodeB, sharedInk, ownInk, linkA, linkB];
   const { metrics } = groupContext();
   const boxA = metrics.getNodeBox(nodeA, elements);
   expect(boxA.elements.map((el) => el.id)).toEqual(["a", "own"]);

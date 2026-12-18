@@ -209,8 +209,9 @@ export function createArrows(runtimeContext) {
             : isChildBelow
               ? rootBox.maxY
               : rootBox.minY;
-        const eX = childBox.minX + childBox.width / 2;
-        const eY = isChildBelow ? childBox.minY : childBox.maxY;
+        // Incoming edges still land on the child's own text/shape edge.
+        const eX = childNode.x + childNode.width / 2;
+        const eY = isChildBelow ? childNode.y : childNode.y + childNode.height;
         configureArrow({
           arrowId: arrow.id,
           isChildBelow,
@@ -240,8 +241,9 @@ export function createArrows(runtimeContext) {
               ? rootBox.maxX
               : rootBox.minX;
         const sY = rootCenter.y;
-        const eX = isChildRight ? childBox.minX : childBox.maxX;
-        const eY = childBox.minY + childBox.height / 2;
+        // Incoming edges still land on the child's own text/shape edge.
+        const eX = isChildRight ? childNode.x : childNode.x + childNode.width;
+        const eY = childNode.y + childNode.height / 2;
         configureArrow({
           arrowId: arrow.id,
           isChildRight,

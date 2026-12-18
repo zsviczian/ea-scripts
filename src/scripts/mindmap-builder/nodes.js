@@ -626,8 +626,8 @@ export function createNodes(runtimeContext) {
         const isChildRight = childCenterX > parentCenterX;
         const sX = isChildRight ? parentBox.minX + parentBox.width : parentBox.minX;
         const sY = parentBox.minY + parentBox.height / 2;
-        const eX = isChildRight ? nodeBox.minX : nodeBox.minX + nodeBox.width;
-        const eY = nodeBox.minY + nodeBox.height / 2;
+        const eX = isChildRight ? node.x : node.x + node.width;
+        const eY = node.y + node.height / 2;
         runtimeContext.configureArrow({
           arrowId: arrow.id,
           isChildRight,

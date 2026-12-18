@@ -289,7 +289,8 @@ describe("grouped node footprint layout", () => {
         }
       }
 
-      // Branch arrows bind to the middle of the footprint frame on both ends.
+      // Outgoing arrows leave from the parent footprint frame, while incoming
+      // arrows still land on the child's real text/shape edge.
       const boxById = new Map(boxes.map((box) => [box.id, box]));
       for (const arrow of elements.filter((el: any) => el.type === "arrow")) {
         const start = byId.get(arrow.startBinding.elementId);
@@ -303,20 +304,19 @@ describe("grouped node footprint layout", () => {
           y: end.y + end.height * arrow.endBinding.fixedPoint[1],
         };
         const startBox = boxById.get(start.id)!;
-        const endBox = boxById.get(end.id)!;
         expect(
           Math.abs(startPoint.x - startBox.minX) < 0.02 ||
             Math.abs(startPoint.x - startBox.maxX) < 0.02 ||
             Math.abs(startPoint.y - startBox.minY) < 0.02 ||
             Math.abs(startPoint.y - startBox.maxY) < 0.02,
-          `${mode}: arrow start is not on the parent frame`,
+          `${mode}: arrow start is not on the parent footprint frame`,
         ).toBe(true);
         expect(
-          Math.abs(endPoint.x - endBox.minX) < 0.02 ||
-            Math.abs(endPoint.x - endBox.maxX) < 0.02 ||
-            Math.abs(endPoint.y - endBox.minY) < 0.02 ||
-            Math.abs(endPoint.y - endBox.maxY) < 0.02,
-          `${mode}: arrow end is not on the child frame`,
+          Math.abs(endPoint.x - end.x) < 0.02 ||
+            Math.abs(endPoint.x - (end.x + end.width)) < 0.02 ||
+            Math.abs(endPoint.y - end.y) < 0.02 ||
+            Math.abs(endPoint.y - (end.y + end.height)) < 0.02,
+          `${mode}: arrow end is not on the child's real element edge`,
         ).toBe(true);
       }
     },

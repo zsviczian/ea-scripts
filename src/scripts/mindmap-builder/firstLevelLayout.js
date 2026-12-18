@@ -52,26 +52,37 @@ export function createFirstLevelLayout(runtimeContext) {
     // 2. Simulation Pass: Calculate angular space needed at Minimum Radius
     let simAngle = START_ANGLE;
     let totalRequiredSpan = 0;
+    const getEllipseGeometry = (angleDeg) => {
+      const rad = angleDeg * (Math.PI / 180);
+      return {
+        localR:
+          (minRadiusX * minRadiusY) /
+          Math.sqrt(
+            Math.pow(minRadiusY * Math.cos(rad), 2) + Math.pow(minRadiusX * Math.sin(rad), 2),
+          ),
+        sinComp: Math.abs(Math.sin(rad)),
+        cosComp: Math.abs(Math.cos(rad)),
+      };
+    };
     // Temporary storage for node angular data calculated at minRadius
     const nodeSimData = nodes.map((node, i) => {
-      const rad = simAngle * (Math.PI / 180);
-      // Local Radius at this angle for ellipse
-      const localR =
-        (minRadiusX * minRadiusY) /
-        Math.sqrt(
-          Math.pow(minRadiusY * Math.cos(rad), 2) + Math.pow(minRadiusX * Math.sin(rad), 2),
-        );
-      const sinComp = Math.abs(Math.sin(rad));
-      const cosComp = Math.abs(Math.cos(rad));
-      // Projected size of the node's full layout footprint at this angle
       const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
-      const effSize = nodeBox.width * sinComp + l1Metrics[i] * cosComp;
-      // Angular span of the node (degrees)
-      const nodeSpan = (effSize / localR) * (180 / Math.PI);
+      // Solve the span at the node's own centre angle. Measuring only at the
+      // sweep's start underestimates tall subtrees near an arc edge: with Fill
+      // Sweep off, adjacent L1 subtrees then overlap each other.
+      let nodeSpan = 0;
+      for (let iteration = 0; iteration < 4; iteration++) {
+        const { localR, sinComp, cosComp } = getEllipseGeometry(simAngle + nodeSpan / 2);
+        const effSize = nodeBox.width * sinComp + l1Metrics[i] * cosComp;
+        nodeSpan = (effSize / localR) * (180 / Math.PI);
+      }
       // Dynamic Gap: Increases at Poles
+      const gapGeometry = getEllipseGeometry(simAngle + nodeSpan);
       const isLast = i === count - 1;
-      const dynamicGapPx = isLast ? 0 : BASE_GAP * (1 + sinComp * POLE_GAP_BONUS);
-      const gapSpan = (dynamicGapPx / localR) * (180 / Math.PI);
+      const dynamicGapPx = isLast
+        ? 0
+        : BASE_GAP * (1 + gapGeometry.sinComp * POLE_GAP_BONUS);
+      const gapSpan = (dynamicGapPx / gapGeometry.localR) * (180 / Math.PI);
       const totalSpan = nodeSpan + gapSpan;
       // Advance simulation angle for next node
       simAngle += totalSpan;
