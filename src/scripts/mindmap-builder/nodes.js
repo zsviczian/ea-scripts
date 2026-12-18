@@ -619,10 +619,23 @@ export function createNodes(runtimeContext) {
         runtimeContext.groupBranches ? allEls : arrow ? [arrow] : [],
       );
       if (arrow) {
-        const parentCenterX = parent.x + parent.width / 2;
-        const childCenterX = node.x + node.width / 2;
+        const parentBox = runtimeContext.getNodeBox(parent, allEls);
+        const nodeBox = runtimeContext.getNodeBox(node, allEls);
+        const parentCenterX = parentBox.minX + parentBox.width / 2;
+        const childCenterX = nodeBox.minX + nodeBox.width / 2;
         const isChildRight = childCenterX > parentCenterX;
-        const sX = isChildRight ? parent.x + parent.width : parent.x;
+        const useFrame = runtimeContext.shouldAnchorToFrame(
+          parent,
+          isChildRight ? "right" : "left",
+          allEls,
+        );
+        const sX = useFrame
+          ? isChildRight
+            ? parentBox.minX + parentBox.width
+            : parentBox.minX
+          : isChildRight
+            ? parent.x + parent.width
+            : parent.x;
         const sY = parent.y + parent.height / 2;
         const eX = isChildRight ? node.x : node.x + node.width;
         const eY = node.y + node.height / 2;

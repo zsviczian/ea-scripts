@@ -7,8 +7,46 @@ export interface MindmapLayoutMetricsContext {
   LAYOUT_METADATA: Record<string, { def: number }>;
 }
 
+export interface MindmapNodeFootprint {
+  padLeft: number;
+  padTop: number;
+  padRight: number;
+  padBottom: number;
+  width: number;
+  height: number;
+  elements: ExcalidrawElement[];
+  isGroup: boolean;
+  frameAnchors: { left: boolean; right: boolean; up: boolean; down: boolean };
+}
+
+export interface MindmapNodeLayoutBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  width: number;
+  height: number;
+  elements: ExcalidrawElement[];
+  isGroup: boolean;
+}
+
 export interface MindmapLayoutMetrics {
   getMindmapOrder: (node: ExcalidrawElement) => number;
+  getNodeFootprint: (
+    node: ExcalidrawElement,
+    elements: ExcalidrawElement[],
+  ) => MindmapNodeFootprint;
+  shouldAnchorToFrame: (
+    node: ExcalidrawElement,
+    direction: "left" | "right" | "up" | "down",
+    elements: ExcalidrawElement[],
+  ) => boolean;
+  getNodeLayoutBox: (
+    node: ExcalidrawElement,
+    elements: ExcalidrawElement[],
+  ) => MindmapNodeLayoutBox;
+  captureNodeFootprints: (elements: ExcalidrawElement[]) => void;
+  releaseNodeFootprints: () => void;
   sortChildrenStable: (children: ExcalidrawElement[], elements?: ExcalidrawElement[]) => void;
   getSubtreeHeight: MindmapSubtreeMetric;
   getSubtreeWidth: MindmapSubtreeMetric;

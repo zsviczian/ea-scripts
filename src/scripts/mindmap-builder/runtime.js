@@ -601,6 +601,21 @@ export async function initializeMindmapBuilder(ea, utils, VERSION, t) {
     get getNodeBox() {
       return getNodeBox;
     },
+    get getNodeFootprint() {
+      return getNodeFootprint;
+    },
+    get getNodeLayoutBox() {
+      return getNodeLayoutBox;
+    },
+    get shouldAnchorToFrame() {
+      return shouldAnchorToFrame;
+    },
+    get captureNodeFootprints() {
+      return captureNodeFootprints;
+    },
+    get releaseNodeFootprints() {
+      return releaseNodeFootprints;
+    },
     get getNodeMarkdownFile() {
       return getNodeMarkdownFile;
     },
@@ -1821,6 +1836,11 @@ export async function initializeMindmapBuilder(ea, utils, VERSION, t) {
   const {
     getMindmapOrder,
     getNodeBox,
+    getNodeFootprint,
+    shouldAnchorToFrame,
+    getNodeLayoutBox,
+    captureNodeFootprints,
+    releaseNodeFootprints,
     sortChildrenStable,
     getSubtreeHeight,
     getSubtreeWidth,

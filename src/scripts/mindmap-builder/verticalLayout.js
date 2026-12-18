@@ -23,36 +23,49 @@ export function createVerticalLayout(runtimeContext) {
     const node = elementById?.get(nodeId) ?? allElements.find((el) => el.id === nodeId);
     const eaNode = runtimeContext.ea.getElement(nodeId);
     const isPinned = node.customData?.isPinned === true;
+    const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
+    const boxWidth = nodeBox.width;
+    const boxHeight = nodeBox.height;
+    let boxX = nodeBox.minX;
+    let boxY = nodeBox.minY;
     let dx = 0,
       dy = 0;
     if (!isPinned) {
-      const newX = targetCenterX - node.width / 2;
-      const newY = side === 1 ? targetY : targetY - node.height;
+      const newBoxX = targetCenterX - boxWidth / 2;
+      const newBoxY = side === 1 ? targetY : targetY - boxHeight;
+      // Keep the node's own offset inside its footprint; grouped decorations
+      // follow the same translation in the decoration pass.
+      const newX = newBoxX + (eaNode.x - nodeBox.minX);
+      const newY = newBoxY + (eaNode.y - nodeBox.minY);
       dx = newX - eaNode.x;
       dy = newY - eaNode.y;
       eaNode.x = newX;
       eaNode.y = newY;
+      boxX = newBoxX;
+      boxY = newBoxY;
     }
     if (node.customData?.isFolded) return;
-    const currentXCenter = eaNode.x + node.width / 2;
-    const currentY = eaNode.y;
+    const boxCenterX = boxX + boxWidth / 2;
+    const boxCenterY = boxY + boxHeight / 2;
+    const boxBottom = boxY + boxHeight;
     let effectiveSide = side;
     const parent = runtimeContext.getParentNode(nodeId, allElements, parentMap);
     if (parent) {
-      const parentCenterY = parent.y + parent.height / 2;
-      const nodeCenterY = currentY + node.height / 2;
+      const parentBox = runtimeContext.getNodeLayoutBox(parent, allElements);
+      const parentCenterY = parentBox.minY + parentBox.height / 2;
+      const nodeCenterY = boxCenterY;
       effectiveSide = nodeCenterY >= parentCenterY ? 1 : -1;
     }
     // Handle Fold Indicator
     if (node.customData?.foldIndicatorId) {
       const ind = runtimeContext.ea.getElement(node.customData.foldIndicatorId);
       if (ind) {
-        ind.x = eaNode.x + eaNode.width / 2 - ind.width / 2;
+        ind.x = boxCenterX - ind.width / 2;
         if (effectiveSide === 1) {
-          ind.y = eaNode.y + eaNode.height + runtimeContext.layoutSettings.INDICATOR_OFFSET;
+          ind.y = boxBottom + runtimeContext.layoutSettings.INDICATOR_OFFSET;
           ind.textAlign = "center";
         } else {
-          ind.y = eaNode.y - runtimeContext.layoutSettings.INDICATOR_OFFSET - ind.height;
+          ind.y = boxY - runtimeContext.layoutSettings.INDICATOR_OFFSET - ind.height;
           ind.textAlign = "center";
         }
       }
@@ -116,7 +129,9 @@ export function createVerticalLayout(runtimeContext) {
         if (mustHonorMindmapOrder) {
           return runtimeContext.getMindmapOrder(a) - runtimeContext.getMindmapOrder(b);
         }
-        const dx = a.x - b.x;
+        const boxAX = runtimeContext.getNodeLayoutBox(a, allElements).minX;
+        const boxBX = runtimeContext.getNodeLayoutBox(b, allElements).minX;
+        const dx = boxAX - boxBX;
         if (dx !== 0) return dx;
         return String(a.id).localeCompare(String(b.id));
       });
@@ -158,7 +173,7 @@ export function createVerticalLayout(runtimeContext) {
             : 0;
         return sum + width + gap;
       }, 0);
-      let currentX = currentXCenter - childrenRowWidth / 2;
+      let currentX = boxCenterX - childrenRowWidth / 2;
       // Primary layout gap used for Parent-Child spacing (vertical)
       // Keep default spacing for larger branches, but tighten compact (1-2 child) subtrees.
       const allChildrenCompact = unpinnedChildren.every((child) => {
@@ -183,9 +198,7 @@ export function createVerticalLayout(runtimeContext) {
         layoutSubtreeVertical(
           child.id,
           currentX + childW / 2,
-          effectiveSide === 1
-            ? currentY + node.height + dynamicGapPrimary
-            : currentY - dynamicGapPrimary,
+          effectiveSide === 1 ? boxBottom + dynamicGapPrimary : boxY - dynamicGapPrimary,
           effectiveSide,
           allElements,
           hasGlobalFolds,
@@ -209,11 +222,12 @@ export function createVerticalLayout(runtimeContext) {
         currentX += childW + gap;
       });
     }
-    pinnedChildren.forEach((child) =>
-      layoutSubtreeVertical(
+    pinnedChildren.forEach((child) => {
+      const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
+      return layoutSubtreeVertical(
         child.id,
-        child.x + child.width / 2,
-        child.y + (effectiveSide === 1 ? 0 : child.height),
+        childBox.minX + childBox.width / 2,
+        childBox.minY + (effectiveSide === 1 ? 0 : childBox.height),
         effectiveSide,
         allElements,
         hasGlobalFolds,
@@ -223,8 +237,8 @@ export function createVerticalLayout(runtimeContext) {
         mustHonorMindmapOrder,
         rootId,
         parentMap,
-      ),
-    );
+      );
+    });
     // Update Arrows
     children.forEach((child) => {
       const arrow = allElements.find(
@@ -236,11 +250,24 @@ export function createVerticalLayout(runtimeContext) {
       );
       if (arrow) {
         const eaChild = runtimeContext.ea.getElement(child.id);
-        const childCenterY = eaChild.y + eaChild.height / 2;
-        const parentCenterY = currentY + node.height / 2;
+        const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
+        const childCenterY = childBox.minY + childBox.height / 2;
+        const parentCenterY = boxY + boxHeight / 2;
         const isChildBelow = childCenterY > parentCenterY;
-        const sX = currentXCenter;
-        const sY = isChildBelow ? currentY + node.height : currentY;
+        // Outgoing edges use the footprint edge only when attached ink sits in
+        // the line's path; otherwise they stay on the parent's real edge. The
+        // incoming end stays on the child's real text/shape edge.
+        const direction = isChildBelow ? "down" : "up";
+        const useFrame = runtimeContext.shouldAnchorToFrame(node, direction, allElements);
+        const nodeCenterX = eaNode.x + eaNode.width / 2;
+        const sX = nodeCenterX;
+        const sY = useFrame
+          ? isChildBelow
+            ? boxBottom
+            : boxY
+          : isChildBelow
+            ? eaNode.y + eaNode.height
+            : eaNode.y;
         const eX = eaChild.x + eaChild.width / 2;
         const eY = isChildBelow ? eaChild.y : eaChild.y + eaChild.height;
         runtimeContext.configureArrow({

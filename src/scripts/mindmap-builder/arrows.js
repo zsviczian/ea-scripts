@@ -60,6 +60,22 @@ export function createArrows(runtimeContext) {
     const { sX, sY, eX, eY } = coordinates;
     const eaArrow = runtimeContext.ea.getElement(arrowId);
     const isVertical = layoutDirection === "vertical";
+    // Bind each arrow end to the exact point where it was drawn. When a node
+    // belongs to a grouped footprint the coordinates sit on the footprint's
+    // outer frame, so the bound fixed point can legitimately fall outside
+    // [0, 1] (Excalidraw supports ratios up to 10 on either axis).
+    const resolveFixedPoint = (elementId, x, y, fallback) => {
+      const element = runtimeContext.ea.getElement(elementId);
+      if (!element || !element.width || !element.height) return fallback;
+      const settle = (ratio) => {
+        if (!Number.isFinite(ratio)) return 0.5;
+        if (Math.abs(ratio) < 0.0001) return 0.0001;
+        if (Math.abs(ratio - 1) < 0.0001) return 0.9999;
+        if (Math.abs(ratio - 0.5) < 0.0001) return 0.5001;
+        return ratio;
+      };
+      return [settle((x - element.x) / element.width), settle((y - element.y) / element.height)];
+    };
     if (isVertical) {
       // Configure Binding Points (using .0001/.9999 to avoid jumping effect)
       // In Radial mode, bind to the center (0.5) of the root node
@@ -70,13 +86,13 @@ export function createArrows(runtimeContext) {
         ...eaArrow.startBinding,
         elementId: startId,
         mode: "orbit",
-        fixedPoint: [centerRatio, startRatio],
+        fixedPoint: resolveFixedPoint(startId, sX, sY, [centerRatio, startRatio]),
       };
       eaArrow.endBinding = {
         ...eaArrow.endBinding,
         elementId: endId,
         mode: "orbit",
-        fixedPoint: [centerRatio, endRatio],
+        fixedPoint: resolveFixedPoint(endId, eX, eY, [centerRatio, endRatio]),
       };
       eaArrow.x = sX;
       eaArrow.y = sY;
@@ -121,13 +137,13 @@ export function createArrows(runtimeContext) {
         ...eaArrow.startBinding,
         elementId: startId,
         mode: "orbit",
-        fixedPoint: [startRatio, centerYRatio],
+        fixedPoint: resolveFixedPoint(startId, sX, sY, [startRatio, centerYRatio]),
       };
       eaArrow.endBinding = {
         ...eaArrow.endBinding,
         elementId: endId,
         mode: "orbit",
-        fixedPoint: [endRatio, centerYRatio],
+        fixedPoint: resolveFixedPoint(endId, eX, eY, [endRatio, centerYRatio]),
       };
       eaArrow.x = sX;
       eaArrow.y = sY;
@@ -179,15 +195,31 @@ export function createArrows(runtimeContext) {
       if (!childNode || !rootNode) return;
       const isRadial = mode === "Radial";
       if (layoutDirection === "vertical") {
-        const childCenterY = childNode.y + childNode.height / 2;
+        const all = runtimeContext.ea.getElements();
+        const rootBox = runtimeContext.getNodeLayoutBox(rootNode, all);
+        const childBox = runtimeContext.getNodeLayoutBox(childNode, all);
+        const childCenterY = childBox.minY + childBox.height / 2;
         const isChildBelow = childCenterY > rootCenter.y;
-        // In Radial mode, start arrow from the center of the root node
-        const sX = rootCenter.x;
+        // Radial arrows start under the root centre unless blocking ink sits
+        // in the way; directional arrows start on the root's own facing edge
+        // unless a footprint edge is required.
+        const direction = isChildBelow ? "down" : "up";
+        const useFrame = runtimeContext.shouldAnchorToFrame(rootNode, direction, all);
+        const sX = rootNode.x + rootNode.width / 2;
         const sY = isRadial
-          ? rootCenter.y
-          : isChildBelow
-            ? rootNode.y + rootNode.height
-            : rootNode.y;
+          ? useFrame
+            ? isChildBelow
+              ? rootBox.maxY
+              : rootBox.minY
+            : rootNode.y + rootNode.height / 2
+          : useFrame
+            ? isChildBelow
+              ? rootBox.maxY
+              : rootBox.minY
+            : isChildBelow
+              ? rootNode.y + rootNode.height
+              : rootNode.y;
+        // Incoming edges still land on the child's own text/shape edge.
         const eX = childNode.x + childNode.width / 2;
         const eY = isChildBelow ? childNode.y : childNode.y + childNode.height;
         configureArrow({
@@ -205,15 +237,31 @@ export function createArrows(runtimeContext) {
           layoutDirection,
         });
       } else {
-        const childCenterX = childNode.x + childNode.width / 2;
+        const all = runtimeContext.ea.getElements();
+        const rootBox = runtimeContext.getNodeLayoutBox(rootNode, all);
+        const childBox = runtimeContext.getNodeLayoutBox(childNode, all);
+        const childCenterX = childBox.minX + childBox.width / 2;
         const isChildRight = childCenterX > rootCenter.x;
-        // In Radial mode, start arrow from the center of the root node
+        // Radial arrows start under the root centre unless blocking ink sits
+        // in the way; directional arrows start on the root's own facing edge
+        // unless a footprint edge is required.
+        const direction = isChildRight ? "right" : "left";
+        const useFrame = runtimeContext.shouldAnchorToFrame(rootNode, direction, all);
         const sX = isRadial
-          ? rootCenter.x
-          : isChildRight
-            ? rootNode.x + rootNode.width
-            : rootNode.x;
-        const sY = rootCenter.y;
+          ? useFrame
+            ? isChildRight
+              ? rootBox.maxX
+              : rootBox.minX
+            : rootNode.x + rootNode.width / 2
+          : useFrame
+            ? isChildRight
+              ? rootBox.maxX
+              : rootBox.minX
+            : isChildRight
+              ? rootNode.x + rootNode.width
+              : rootNode.x;
+        const sY = rootNode.y + rootNode.height / 2;
+        // Incoming edges still land on the child's own text/shape edge.
         const eX = isChildRight ? childNode.x : childNode.x + childNode.width;
         const eY = childNode.y + childNode.height / 2;
         configureArrow({
