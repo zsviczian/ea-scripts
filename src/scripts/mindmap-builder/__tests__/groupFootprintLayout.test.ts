@@ -318,6 +318,11 @@ describe("grouped node footprint layout", () => {
             Math.abs(endPoint.y - (end.y + end.height)) < 0.02,
           `${mode}: arrow end is not on the child's real element edge`,
         ).toBe(true);
+        if (["Up-facing", "Down-facing", "Up-Down"].includes(mode)) {
+          expect(Math.abs(startPoint.x - (start.x + start.width / 2))).toBeLessThan(0.02);
+        } else {
+          expect(Math.abs(startPoint.y - (start.y + start.height / 2))).toBeLessThan(0.02);
+        }
       }
     },
   );

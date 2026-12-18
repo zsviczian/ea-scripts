@@ -624,8 +624,19 @@ export function createNodes(runtimeContext) {
         const parentCenterX = parentBox.minX + parentBox.width / 2;
         const childCenterX = nodeBox.minX + nodeBox.width / 2;
         const isChildRight = childCenterX > parentCenterX;
-        const sX = isChildRight ? parentBox.minX + parentBox.width : parentBox.minX;
-        const sY = parentBox.minY + parentBox.height / 2;
+        const useFrame = runtimeContext.shouldAnchorToFrame(
+          parent,
+          isChildRight ? "right" : "left",
+          allEls,
+        );
+        const sX = useFrame
+          ? isChildRight
+            ? parentBox.minX + parentBox.width
+            : parentBox.minX
+          : isChildRight
+            ? parent.x + parent.width
+            : parent.x;
+        const sY = parent.y + parent.height / 2;
         const eX = isChildRight ? node.x : node.x + node.width;
         const eY = node.y + node.height / 2;
         runtimeContext.configureArrow({

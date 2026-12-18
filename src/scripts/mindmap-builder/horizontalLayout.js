@@ -384,10 +384,20 @@ export function createHorizontalLayout(runtimeContext) {
         const childCenterX = childBox.minX + childBox.width / 2;
         const parentCenterX = boxX + boxWidth / 2;
         const isChildRight = childCenterX > parentCenterX;
-        // Outgoing edges leave from the parent footprint's facing edge; the
+        // Outgoing edges use the footprint edge only when attached ink sits in
+        // the line's path; otherwise they stay on the parent's real edge. The
         // incoming end stays on the child's real text/shape edge.
-        const sX = isChildRight ? boxRight : boxX;
-        const sY = boxCenterY;
+        const direction = isChildRight ? "right" : "left";
+        const useFrame = runtimeContext.shouldAnchorToFrame(node, direction, allElements);
+        const nodeCenterY = eaNode.y + eaNode.height / 2;
+        const sX = useFrame
+          ? isChildRight
+            ? boxRight
+            : boxX
+          : isChildRight
+            ? eaNode.x + eaNode.width
+            : eaNode.x;
+        const sY = nodeCenterY;
         const eX = isChildRight ? eaChild.x : eaChild.x + eaChild.width;
         const eY = eaChild.y + eaChild.height / 2;
         runtimeContext.configureArrow({

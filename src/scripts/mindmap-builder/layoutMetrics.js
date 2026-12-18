@@ -103,6 +103,31 @@ export function createLayoutMetrics(runtimeContext) {
     };
   };
 
+  const getFrameAnchors = (node, elements) => {
+    const anchors = { left: false, right: false, up: false, down: false };
+    const centerX = node.x + node.width / 2;
+    const centerY = node.y + node.height / 2;
+    const nodeRight = node.x + node.width;
+    const nodeBottom = node.y + node.height;
+    const MIN_OVERHANG = 1;
+    for (const el of elements ?? []) {
+      if (!el || el.id === node.id || el.isDeleted) continue;
+      const elRight = el.x + el.width;
+      const elBottom = el.y + el.height;
+      const crossesY = el.y <= centerY && elBottom >= centerY;
+      const crossesX = el.x <= centerX && elRight >= centerX;
+      // Only route the outgoing line to the footprint edge when an attachment
+      // actually sits in the path of the node's centreline and extends past
+      // the node in that direction. Notes placed below or to one side do not
+      // drag the anchor away from the real text/shape.
+      if (crossesY && elRight > nodeRight + MIN_OVERHANG) anchors.right = true;
+      if (crossesY && el.x < node.x - MIN_OVERHANG) anchors.left = true;
+      if (crossesX && elBottom > nodeBottom + MIN_OVERHANG) anchors.down = true;
+      if (crossesX && el.y < node.y - MIN_OVERHANG) anchors.up = true;
+    }
+    return anchors;
+  };
+
   const makeFootprint = (node, box) => {
     const boxMaxX = box.minX + box.width;
     const boxMaxY = box.minY + box.height;
@@ -119,6 +144,7 @@ export function createLayoutMetrics(runtimeContext) {
       height: padTop + node.height + padBottom,
       elements: box.elements,
       isGroup: box.isGroup,
+      frameAnchors: getFrameAnchors(node, box.elements),
     };
   };
 
@@ -143,6 +169,9 @@ export function createLayoutMetrics(runtimeContext) {
     if (layoutFootprints?.has(node.id)) return layoutFootprints.get(node.id);
     return makeFootprint(node, getNodeBox(node, allElements));
   };
+
+  const shouldAnchorToFrame = (node, direction, allElements) =>
+    Boolean(getNodeFootprint(node, allElements).frameAnchors?.[direction]);
 
   const getNodeLayoutBox = (node, allElements) => {
     const footprint = getNodeFootprint(node, allElements);
@@ -413,6 +442,7 @@ export function createLayoutMetrics(runtimeContext) {
     getMindmapOrder,
     getNodeBox,
     getNodeFootprint,
+    shouldAnchorToFrame,
     getNodeLayoutBox,
     captureNodeFootprints,
     releaseNodeFootprints,

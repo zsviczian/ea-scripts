@@ -16,6 +16,7 @@ export interface MindmapNodeFootprint {
   height: number;
   elements: ExcalidrawElement[];
   isGroup: boolean;
+  frameAnchors: { left: boolean; right: boolean; up: boolean; down: boolean };
 }
 
 export interface MindmapNodeLayoutBox {
@@ -35,6 +36,11 @@ export interface MindmapLayoutMetrics {
     node: ExcalidrawElement,
     elements: ExcalidrawElement[],
   ) => MindmapNodeFootprint;
+  shouldAnchorToFrame: (
+    node: ExcalidrawElement,
+    direction: "left" | "right" | "up" | "down",
+    elements: ExcalidrawElement[],
+  ) => boolean;
   getNodeLayoutBox: (
     node: ExcalidrawElement,
     elements: ExcalidrawElement[],

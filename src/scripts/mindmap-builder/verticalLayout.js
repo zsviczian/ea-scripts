@@ -254,10 +254,20 @@ export function createVerticalLayout(runtimeContext) {
         const childCenterY = childBox.minY + childBox.height / 2;
         const parentCenterY = boxY + boxHeight / 2;
         const isChildBelow = childCenterY > parentCenterY;
-        // Outgoing edges leave from the parent footprint's facing edge; the
+        // Outgoing edges use the footprint edge only when attached ink sits in
+        // the line's path; otherwise they stay on the parent's real edge. The
         // incoming end stays on the child's real text/shape edge.
-        const sX = boxCenterX;
-        const sY = isChildBelow ? boxBottom : boxY;
+        const direction = isChildBelow ? "down" : "up";
+        const useFrame = runtimeContext.shouldAnchorToFrame(node, direction, allElements);
+        const nodeCenterX = eaNode.x + eaNode.width / 2;
+        const sX = nodeCenterX;
+        const sY = useFrame
+          ? isChildBelow
+            ? boxBottom
+            : boxY
+          : isChildBelow
+            ? eaNode.y + eaNode.height
+            : eaNode.y;
         const eX = eaChild.x + eaChild.width / 2;
         const eY = isChildBelow ? eaChild.y : eaChild.y + eaChild.height;
         runtimeContext.configureArrow({

@@ -200,15 +200,25 @@ export function createArrows(runtimeContext) {
         const childBox = runtimeContext.getNodeLayoutBox(childNode, all);
         const childCenterY = childBox.minY + childBox.height / 2;
         const isChildBelow = childCenterY > rootCenter.y;
-        // In Radial mode, start arrow from the center of the root node unless
-        // the root carries grouped attachments, in which case use its frame.
-        const sX = rootCenter.x;
-        const sY =
-          isRadial && !rootBox.isGroup
-            ? rootCenter.y
-            : isChildBelow
+        // Radial arrows start under the root centre unless blocking ink sits
+        // in the way; directional arrows start on the root's own facing edge
+        // unless a footprint edge is required.
+        const direction = isChildBelow ? "down" : "up";
+        const useFrame = runtimeContext.shouldAnchorToFrame(rootNode, direction, all);
+        const sX = rootNode.x + rootNode.width / 2;
+        const sY = isRadial
+          ? useFrame
+            ? isChildBelow
               ? rootBox.maxY
-              : rootBox.minY;
+              : rootBox.minY
+            : rootNode.y + rootNode.height / 2
+          : useFrame
+            ? isChildBelow
+              ? rootBox.maxY
+              : rootBox.minY
+            : isChildBelow
+              ? rootNode.y + rootNode.height
+              : rootNode.y;
         // Incoming edges still land on the child's own text/shape edge.
         const eX = childNode.x + childNode.width / 2;
         const eY = isChildBelow ? childNode.y : childNode.y + childNode.height;
@@ -232,15 +242,25 @@ export function createArrows(runtimeContext) {
         const childBox = runtimeContext.getNodeLayoutBox(childNode, all);
         const childCenterX = childBox.minX + childBox.width / 2;
         const isChildRight = childCenterX > rootCenter.x;
-        // In Radial mode, start arrow from the center of the root node unless
-        // the root carries grouped attachments, in which case use its frame.
-        const sX =
-          isRadial && !rootBox.isGroup
-            ? rootCenter.x
-            : isChildRight
+        // Radial arrows start under the root centre unless blocking ink sits
+        // in the way; directional arrows start on the root's own facing edge
+        // unless a footprint edge is required.
+        const direction = isChildRight ? "right" : "left";
+        const useFrame = runtimeContext.shouldAnchorToFrame(rootNode, direction, all);
+        const sX = isRadial
+          ? useFrame
+            ? isChildRight
               ? rootBox.maxX
-              : rootBox.minX;
-        const sY = rootCenter.y;
+              : rootBox.minX
+            : rootNode.x + rootNode.width / 2
+          : useFrame
+            ? isChildRight
+              ? rootBox.maxX
+              : rootBox.minX
+            : isChildRight
+              ? rootNode.x + rootNode.width
+              : rootNode.x;
+        const sY = rootNode.y + rootNode.height / 2;
         // Incoming edges still land on the child's own text/shape edge.
         const eX = isChildRight ? childNode.x : childNode.x + childNode.width;
         const eY = childNode.y + childNode.height / 2;

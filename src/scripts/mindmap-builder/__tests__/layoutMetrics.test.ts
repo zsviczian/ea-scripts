@@ -270,3 +270,19 @@ it("ignores attachments shared through a group that spans multiple mindmap nodes
   expect(boxB.elements.map((el) => el.id)).toEqual(["b"]);
   expect(boxB.width).toBe(40);
 });
+
+it("only anchors outgoing lines to the footprint when attached ink blocks the centreline", () => {
+  // A supplementary note placed below/right does not block left/right exits.
+  const node = placedNode("node", 100, 100, 60, 20, { mindmapOrder: 0 }, ["g1"]);
+  const below = decoration("below", 80, 125, 180, 60, ["g1"]);
+  const { metrics } = groupContext();
+  expect(metrics.shouldAnchorToFrame(node, "left", [node, below])).toBe(false);
+  expect(metrics.shouldAnchorToFrame(node, "right", [node, below])).toBe(false);
+  expect(metrics.shouldAnchorToFrame(node, "up", [node, below])).toBe(false);
+  expect(metrics.shouldAnchorToFrame(node, "down", [node, below])).toBe(true);
+
+  // Ink extending to the right across the node's vertical centre blocks right exits.
+  const rightNote = decoration("right", 140, 95, 80, 30, ["g1"]);
+  expect(metrics.shouldAnchorToFrame(node, "right", [node, rightNote])).toBe(true);
+  expect(metrics.shouldAnchorToFrame(node, "left", [node, rightNote])).toBe(false);
+});

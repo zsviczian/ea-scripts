@@ -607,6 +607,9 @@ export async function initializeMindmapBuilder(ea, utils, VERSION, t) {
     get getNodeLayoutBox() {
       return getNodeLayoutBox;
     },
+    get shouldAnchorToFrame() {
+      return shouldAnchorToFrame;
+    },
     get captureNodeFootprints() {
       return captureNodeFootprints;
     },
@@ -1834,6 +1837,7 @@ export async function initializeMindmapBuilder(ea, utils, VERSION, t) {
     getMindmapOrder,
     getNodeBox,
     getNodeFootprint,
+    shouldAnchorToFrame,
     getNodeLayoutBox,
     captureNodeFootprints,
     releaseNodeFootprints,
