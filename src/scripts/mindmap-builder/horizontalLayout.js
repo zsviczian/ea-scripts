@@ -379,17 +379,17 @@ export function createHorizontalLayout(runtimeContext) {
           a.endBinding?.elementId === child.id,
       );
       if (arrow) {
-        const eaChild = runtimeContext.ea.getElement(child.id);
         const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
         const childCenterX = childBox.minX + childBox.width / 2;
         const parentCenterX = boxX + boxWidth / 2;
         const isChildRight = childCenterX > parentCenterX;
-        // Arrow bindings can only target the node element, so keep the visible
-        // arrow endpoints on the node itself while layout uses the footprint.
-        const sX = isChildRight ? eaNode.x + eaNode.width : eaNode.x;
-        const sY = eaNode.y + eaNode.height / 2;
-        const eX = isChildRight ? eaChild.x : eaChild.x + eaChild.width;
-        const eY = eaChild.y + eaChild.height / 2;
+        // Arrows attach to the middle of each footprint's facing edge. The
+        // binding fixed point is derived from these coordinates, so grouped
+        // nodes keep the line on their outer frame even while dragging.
+        const sX = isChildRight ? boxRight : boxX;
+        const sY = boxCenterY;
+        const eX = isChildRight ? childBox.minX : childBox.maxX;
+        const eY = childBox.minY + childBox.height / 2;
         runtimeContext.configureArrow({
           arrowId: arrow.id,
           isChildRight,

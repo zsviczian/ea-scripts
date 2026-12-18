@@ -619,13 +619,15 @@ export function createNodes(runtimeContext) {
         runtimeContext.groupBranches ? allEls : arrow ? [arrow] : [],
       );
       if (arrow) {
-        const parentCenterX = parent.x + parent.width / 2;
-        const childCenterX = node.x + node.width / 2;
+        const parentBox = runtimeContext.getNodeBox(parent, allEls);
+        const nodeBox = runtimeContext.getNodeBox(node, allEls);
+        const parentCenterX = parentBox.minX + parentBox.width / 2;
+        const childCenterX = nodeBox.minX + nodeBox.width / 2;
         const isChildRight = childCenterX > parentCenterX;
-        const sX = isChildRight ? parent.x + parent.width : parent.x;
-        const sY = parent.y + parent.height / 2;
-        const eX = isChildRight ? node.x : node.x + node.width;
-        const eY = node.y + node.height / 2;
+        const sX = isChildRight ? parentBox.minX + parentBox.width : parentBox.minX;
+        const sY = parentBox.minY + parentBox.height / 2;
+        const eX = isChildRight ? nodeBox.minX : nodeBox.minX + nodeBox.width;
+        const eY = nodeBox.minY + nodeBox.height / 2;
         runtimeContext.configureArrow({
           arrowId: arrow.id,
           isChildRight,

@@ -288,6 +288,53 @@ describe("grouped node footprint layout", () => {
           expect(overlapX > 1 && overlapY > 1, `${mode}: ${a.id} overlaps ${b.id}`).toBe(false);
         }
       }
+
+      // Branch arrows bind to the middle of the footprint frame on both ends.
+      const boxById = new Map(boxes.map((box) => [box.id, box]));
+      for (const arrow of elements.filter((el: any) => el.type === "arrow")) {
+        const start = byId.get(arrow.startBinding.elementId);
+        const end = byId.get(arrow.endBinding.elementId);
+        const startPoint = {
+          x: start.x + start.width * arrow.startBinding.fixedPoint[0],
+          y: start.y + start.height * arrow.startBinding.fixedPoint[1],
+        };
+        const endPoint = {
+          x: end.x + end.width * arrow.endBinding.fixedPoint[0],
+          y: end.y + end.height * arrow.endBinding.fixedPoint[1],
+        };
+        const startBox = boxById.get(start.id)!;
+        const endBox = boxById.get(end.id)!;
+        expect(
+          Math.abs(startPoint.x - startBox.minX) < 0.02 ||
+            Math.abs(startPoint.x - startBox.maxX) < 0.02 ||
+            Math.abs(startPoint.y - startBox.minY) < 0.02 ||
+            Math.abs(startPoint.y - startBox.maxY) < 0.02,
+          `${mode}: arrow start is not on the parent frame`,
+        ).toBe(true);
+        expect(
+          Math.abs(endPoint.x - endBox.minX) < 0.02 ||
+            Math.abs(endPoint.x - endBox.maxX) < 0.02 ||
+            Math.abs(endPoint.y - endBox.minY) < 0.02 ||
+            Math.abs(endPoint.y - endBox.maxY) < 0.02,
+          `${mode}: arrow end is not on the child frame`,
+        ).toBe(true);
+      }
     },
   );
+
+  it("does not inflate footprints when an outer group spans the whole branch", async () => {
+    const elements = groupedMap("Right-Left");
+    for (const el of elements) {
+      el.groupIds = [...(el.groupIds ?? []), "gBranch"];
+    }
+    const { runtimeContext, ea } = createHarness(elements);
+    const spans: number[] = [];
+    for (let pass = 0; pass < 3; pass++) {
+      await runtimeContext.triggerGlobalLayout("root");
+      const box = boundingBox(ea.getViewElements());
+      spans.push(box.height);
+    }
+    expect(spans[0]).toBeLessThan(1500);
+    expect(Math.abs(spans[2] - spans[0])).toBeLessThan(1);
+  });
 });

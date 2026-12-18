@@ -249,16 +249,15 @@ export function createVerticalLayout(runtimeContext) {
           a.endBinding?.elementId === child.id,
       );
       if (arrow) {
-        const eaChild = runtimeContext.ea.getElement(child.id);
         const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
         const childCenterY = childBox.minY + childBox.height / 2;
         const parentCenterY = boxY + boxHeight / 2;
         const isChildBelow = childCenterY > parentCenterY;
-        // Keep visible arrow endpoints on the bound node element; layout uses footprints.
-        const sX = eaNode.x + eaNode.width / 2;
-        const sY = isChildBelow ? eaNode.y + eaNode.height : eaNode.y;
-        const eX = eaChild.x + eaChild.width / 2;
-        const eY = isChildBelow ? eaChild.y : eaChild.y + eaChild.height;
+        // Arrows attach to the middle of each footprint's facing edge.
+        const sX = boxCenterX;
+        const sY = isChildBelow ? boxBottom : boxY;
+        const eX = childBox.minX + childBox.width / 2;
+        const eY = isChildBelow ? childBox.minY : childBox.maxY;
         runtimeContext.configureArrow({
           arrowId: arrow.id,
           isChildBelow,

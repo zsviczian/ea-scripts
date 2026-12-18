@@ -21,6 +21,9 @@ export function createLayoutMetrics(runtimeContext) {
         typeof el?.customData?.mindmapOrder !== "undefined",
     );
 
+  const isMindmapNodeElement = (el) =>
+    Boolean(el?.customData?.growthMode || typeof el?.customData?.mindmapOrder !== "undefined");
+
   // A node's layout footprint includes only the node itself and non-mindmap
   // elements grouped with it (handwriting, loose text, images, shapes, etc.).
   // Branch arrows, boundaries, fold indicators, and other mindmap nodes are
@@ -32,15 +35,36 @@ export function createLayoutMetrics(runtimeContext) {
     return true;
   };
 
+  // Only single-node groups describe a node's own attachments. Outer groups
+  // that span a whole branch (multiple mindmap nodes) are structural: sharing
+  // their bounding box with every member would make each nested subtree grow
+  // on every layout pass until the map explodes.
+  const getFootprintElements = (node, allElements) => {
+    const collected = new Map([[node.id, node]]);
+    if (!node.groupIds || node.groupIds.length === 0) return [node];
+    node.groupIds.forEach((groupId) => {
+      const members = allElements.filter(
+        (el) =>
+          el &&
+          !el.isDeleted &&
+          (el.id === node.id || el.groupIds?.some((gid) => gid === groupId)),
+      );
+      const structuralCount = members.filter(
+        (el) => el.id === node.id || isMindmapNodeElement(el),
+      ).length;
+      if (structuralCount !== 1) return;
+      members.forEach((el) => {
+        if (el.id === node.id || isFootprintDecoration(el, node)) {
+          collected.set(el.id, el);
+        }
+      });
+    });
+    return Array.from(collected.values());
+  };
+
   const getNodeBox = (node, allElements) => {
     if (node.groupIds && node.groupIds.length > 0) {
-      const groupElements = runtimeContext.ea.getElementsInTheSameGroupWithElement(
-        node,
-        allElements,
-      );
-      const footprintElements = groupElements.filter(
-        (el) => el.id === node.id || isFootprintDecoration(el, node),
-      );
+      const footprintElements = getFootprintElements(node, allElements);
       if (footprintElements.length > 1) {
         const box = ExcalidrawLib.getCommonBoundingBox(footprintElements);
         return {

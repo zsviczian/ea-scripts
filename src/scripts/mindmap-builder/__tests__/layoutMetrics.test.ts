@@ -229,3 +229,20 @@ it("keeps a snapshotted footprint rigid while nodes move before decorations foll
   metrics.releaseNodeFootprints();
   expect(node.x).toBe(300);
 });
+
+it("ignores attachments shared through a group that spans multiple mindmap nodes", () => {
+  const nodeA = placedNode("a", 0, 0, 40, 30, { mindmapOrder: 0 }, ["gBranch"]);
+  const nodeB = placedNode("b", 200, 0, 40, 30, { mindmapOrder: 1 }, ["gBranch"]);
+  const sharedInk = decoration("shared", 300, 0, 80, 120, ["gBranch"]);
+  const ownInk = decoration("own", -10, -20, 30, 60, ["gBranch", "gA"]);
+  nodeA.groupIds = ["gBranch", "gA"];
+  const elements = [nodeA, nodeB, sharedInk, ownInk];
+  const { metrics } = groupContext();
+  const boxA = metrics.getNodeBox(nodeA, elements);
+  expect(boxA.elements.map((el) => el.id)).toEqual(["a", "own"]);
+  expect(boxA.minX).toBe(-10);
+  expect(boxA.width).toBe(50);
+  const boxB = metrics.getNodeBox(nodeB, elements);
+  expect(boxB.elements.map((el) => el.id)).toEqual(["b"]);
+  expect(boxB.width).toBe(40);
+});
