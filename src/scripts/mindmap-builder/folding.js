@@ -27,8 +27,10 @@ export function createFolding(runtimeContext) {
     let side = 1;
     const parent = runtimeContext.getParentNode(node.id, allElements);
     if (parent) {
-      const parentCenter = parent.x + parent.width / 2;
-      const nodeCenter = node.x + node.width / 2;
+      const parentBox = runtimeContext.getNodeLayoutBox(parent, allElements);
+      const parentCenter = parentBox.minX + parentBox.width / 2;
+      const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
+      const nodeCenter = nodeBox.minX + nodeBox.width / 2;
       side = nodeCenter < parentCenter ? -1 : 1;
     }
     if (show) {
@@ -59,14 +61,16 @@ export function createFolding(runtimeContext) {
           foldIndicatorId: id,
         });
       }
+      const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
       if (side === 1) {
-        ind.x = node.x + node.width + runtimeContext.layoutSettings.INDICATOR_OFFSET;
+        ind.x =
+          nodeBox.minX + nodeBox.width + runtimeContext.layoutSettings.INDICATOR_OFFSET;
         ind.textAlign = "left";
       } else {
-        ind.x = node.x - runtimeContext.layoutSettings.INDICATOR_OFFSET - ind.width;
+        ind.x = nodeBox.minX - runtimeContext.layoutSettings.INDICATOR_OFFSET - ind.width;
         ind.textAlign = "right";
       }
-      ind.y = node.y + node.height - ind.fontSize;
+      ind.y = nodeBox.minY + nodeBox.height - ind.fontSize;
     } else {
       // Hide/Delete indicator
       if (existingId) {

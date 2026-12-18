@@ -179,7 +179,11 @@ export function createArrows(runtimeContext) {
       if (!childNode || !rootNode) return;
       const isRadial = mode === "Radial";
       if (layoutDirection === "vertical") {
-        const childCenterY = childNode.y + childNode.height / 2;
+        const childBox = runtimeContext.getNodeLayoutBox(
+          childNode,
+          runtimeContext.ea.getElements(),
+        );
+        const childCenterY = childBox.minY + childBox.height / 2;
         const isChildBelow = childCenterY > rootCenter.y;
         // In Radial mode, start arrow from the center of the root node
         const sX = rootCenter.x;
@@ -205,7 +209,11 @@ export function createArrows(runtimeContext) {
           layoutDirection,
         });
       } else {
-        const childCenterX = childNode.x + childNode.width / 2;
+        const childBox = runtimeContext.getNodeLayoutBox(
+          childNode,
+          runtimeContext.ea.getElements(),
+        );
+        const childCenterX = childBox.minX + childBox.width / 2;
         const isChildRight = childCenterX > rootCenter.x;
         // In Radial mode, start arrow from the center of the root node
         const sX = isRadial

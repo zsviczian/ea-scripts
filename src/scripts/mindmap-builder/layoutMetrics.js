@@ -11,17 +11,41 @@ export function createLayoutMetrics(runtimeContext) {
     return typeof o === "number" && Number.isFinite(o) ? o : 0;
   };
 
+  let layoutFootprints = null;
+
+  const isMindmapStructuralElement = (el) =>
+    Boolean(
+      el?.customData?.isBranch ||
+        el?.customData?.growthMode ||
+        el?.customData?.isBoundary ||
+        typeof el?.customData?.mindmapOrder !== "undefined",
+    );
+
+  // A node's layout footprint includes only the node itself and non-mindmap
+  // elements grouped with it (handwriting, loose text, images, shapes, etc.).
+  // Branch arrows, boundaries, fold indicators, and other mindmap nodes are
+  // structural scene elements and must never inflate the footprint.
+  const isFootprintDecoration = (el, node) => {
+    if (!el || el.id === node.id || el.isDeleted) return false;
+    if (isMindmapStructuralElement(el)) return false;
+    if (node.customData?.foldIndicatorId && el.id === node.customData.foldIndicatorId) return false;
+    return true;
+  };
+
   const getNodeBox = (node, allElements) => {
     if (node.groupIds && node.groupIds.length > 0) {
       const groupElements = runtimeContext.ea.getElementsInTheSameGroupWithElement(
         node,
         allElements,
       );
-      if (groupElements.length > 1) {
-        const box = ExcalidrawLib.getCommonBoundingBox(groupElements);
+      const footprintElements = groupElements.filter(
+        (el) => el.id === node.id || isFootprintDecoration(el, node),
+      );
+      if (footprintElements.length > 1) {
+        const box = ExcalidrawLib.getCommonBoundingBox(footprintElements);
         return {
           ...box,
-          elements: groupElements,
+          elements: footprintElements,
           isGroup: true,
         };
       }
@@ -36,14 +60,71 @@ export function createLayoutMetrics(runtimeContext) {
     };
   };
 
+  const makeFootprint = (node, box) => {
+    const boxMaxX = box.minX + box.width;
+    const boxMaxY = box.minY + box.height;
+    const padLeft = Math.max(0, node.x - box.minX);
+    const padTop = Math.max(0, node.y - box.minY);
+    const padRight = Math.max(0, boxMaxX - (node.x + node.width));
+    const padBottom = Math.max(0, boxMaxY - (node.y + node.height));
+    return {
+      padLeft,
+      padTop,
+      padRight,
+      padBottom,
+      width: padLeft + node.width + padRight,
+      height: padTop + node.height + padBottom,
+      elements: box.elements,
+      isGroup: box.isGroup,
+    };
+  };
+
+  // Layout runs move nodes one by one while grouped decorations are translated
+  // at the end. Snapshot footprints before moving so virtual boxes stay rigidly
+  // attached to their node throughout the pass.
+  const captureNodeFootprints = (allElements) => {
+    const snapshot = new Map();
+    allElements.forEach((el) => {
+      if (!el || el.isDeleted || el.type === "arrow") return;
+      if (el.customData?.isBranch || el.customData?.isBoundary) return;
+      snapshot.set(el.id, makeFootprint(el, getNodeBox(el, allElements)));
+    });
+    layoutFootprints = snapshot;
+  };
+
+  const releaseNodeFootprints = () => {
+    layoutFootprints = null;
+  };
+
+  const getNodeFootprint = (node, allElements) => {
+    if (layoutFootprints?.has(node.id)) return layoutFootprints.get(node.id);
+    return makeFootprint(node, getNodeBox(node, allElements));
+  };
+
+  const getNodeLayoutBox = (node, allElements) => {
+    const footprint = getNodeFootprint(node, allElements);
+    const minX = node.x - footprint.padLeft;
+    const minY = node.y - footprint.padTop;
+    return {
+      minX,
+      minY,
+      maxX: minX + footprint.width,
+      maxY: minY + footprint.height,
+      width: footprint.width,
+      height: footprint.height,
+      elements: footprint.elements,
+      isGroup: footprint.isGroup,
+    };
+  };
+
   const sortChildrenStable = (children, allElements) => {
     children.sort((a, b) => {
       const ao = getMindmapOrder(a),
         bo = getMindmapOrder(b);
       if (ao !== bo) return ao - bo;
       // Fallback sort by Y position (visual order)
-      const ya = allElements ? getNodeBox(a, allElements).minY : a.y;
-      const yb = allElements ? getNodeBox(b, allElements).minY : b.y;
+      const ya = allElements ? getNodeLayoutBox(a, allElements).minY : a.y;
+      const yb = allElements ? getNodeLayoutBox(b, allElements).minY : b.y;
       const dy = ya - yb;
       if (dy !== 0) return dy;
       return String(a.id).localeCompare(String(b.id));
@@ -54,8 +135,9 @@ export function createLayoutMetrics(runtimeContext) {
     if (heightCache?.has(nodeId)) return heightCache.get(nodeId);
     const node = elementById?.get(nodeId) ?? allElements.find((el) => el.id === nodeId);
     if (!node) return 0;
+    const nodeBox = getNodeLayoutBox(node, allElements);
     if (node.customData?.isFolded) {
-      const foldedHeight = node.height;
+      const foldedHeight = nodeBox.height;
       if (heightCache) heightCache.set(nodeId, foldedHeight);
       return foldedHeight;
     }
@@ -75,7 +157,7 @@ export function createLayoutMetrics(runtimeContext) {
     const unpinnedChildren = children.filter((child) => !child.customData?.isPinned);
     let totalHeight = 0;
     if (unpinnedChildren.length === 0) {
-      totalHeight = node.height;
+      totalHeight = nodeBox.height;
     } else {
       let childrenHeight = 0;
       unpinnedChildren.forEach((child, index) => {
@@ -101,7 +183,7 @@ export function createLayoutMetrics(runtimeContext) {
           childrenHeight += gap;
         }
       });
-      totalHeight = Math.max(node.height, childrenHeight);
+      totalHeight = Math.max(nodeBox.height, childrenHeight);
     }
     // Feature: Boundary Spacing
     // If the node has a visual boundary, add padding to the total subtree height
@@ -117,8 +199,9 @@ export function createLayoutMetrics(runtimeContext) {
     if (widthCache?.has(nodeId)) return widthCache.get(nodeId);
     const node = elementById?.get(nodeId) ?? allElements.find((el) => el.id === nodeId);
     if (!node) return 0;
+    const nodeBox = getNodeLayoutBox(node, allElements);
     if (node.customData?.isFolded) {
-      const foldedWidth = node.width;
+      const foldedWidth = nodeBox.width;
       if (widthCache) widthCache.set(nodeId, foldedWidth);
       return foldedWidth;
     }
@@ -127,7 +210,7 @@ export function createLayoutMetrics(runtimeContext) {
     const unpinnedChildren = children.filter((child) => !child.customData?.isPinned);
     let totalWidth = 0;
     if (unpinnedChildren.length === 0) {
-      totalWidth = node.width;
+      totalWidth = nodeBox.width;
     } else {
       let childrenWidth = 0;
       unpinnedChildren.forEach((child, index) => {
@@ -154,7 +237,7 @@ export function createLayoutMetrics(runtimeContext) {
           childrenWidth += gap;
         }
       });
-      totalWidth = Math.max(node.width, childrenWidth);
+      totalWidth = Math.max(nodeBox.width, childrenWidth);
     }
     // Feature: Boundary Spacing
     // If the node has a visual boundary, add padding to the total subtree height
@@ -214,12 +297,14 @@ export function createLayoutMetrics(runtimeContext) {
         placementWidthCache,
       ),
     );
+    const nodeBox = getNodeLayoutBox(node, allElements);
+    const nodeWidth = nodeBox.width;
     const primaryGap = runtimeContext.layoutSettings.GAP_X;
-    const compactMinWidth = node.width + runtimeContext.layoutSettings.GAP_Y * 2;
+    const compactMinWidth = nodeWidth + runtimeContext.layoutSettings.GAP_Y * 2;
     let projectedWidth;
     if (mode === "Right-facing" || mode === "Left-facing") {
       const maxChildWidth = childWidths.reduce((max, width) => Math.max(max, width), 0);
-      const directionalRawWidth = Math.max(node.width, node.width + primaryGap + maxChildWidth);
+      const directionalRawWidth = Math.max(nodeWidth, nodeWidth + primaryGap + maxChildWidth);
       // Single-sided directional submaps mostly expand away from siblings.
       // Compress their reserved slot width to avoid over-spacing in vertical parent layout.
       const singleSideBlend =
@@ -227,14 +312,15 @@ export function createLayoutMetrics(runtimeContext) {
         runtimeContext.LAYOUT_METADATA.VERTICAL_SUBTREE_WIDTH_BLEND_SINGLE.def;
       projectedWidth = Math.max(
         compactMinWidth,
-        node.width + (directionalRawWidth - node.width) * singleSideBlend,
+        nodeWidth + (directionalRawWidth - nodeWidth) * singleSideBlend,
       );
     } else {
-      const nodeCenterX = node.x + node.width / 2;
+      const nodeCenterX = nodeBox.minX + nodeBox.width / 2;
       let leftMax = 0;
       let rightMax = 0;
       unpinnedChildren.forEach((child, index) => {
-        const childCenterX = child.x + child.width / 2;
+        const childBox = getNodeLayoutBox(child, allElements);
+        const childCenterX = childBox.minX + childBox.width / 2;
         if (childCenterX < nodeCenterX) {
           leftMax = Math.max(leftMax, childWidths[index]);
         } else {
@@ -242,7 +328,7 @@ export function createLayoutMetrics(runtimeContext) {
         }
       });
       const directionalRawWidth =
-        node.width +
+        nodeWidth +
         (leftMax > 0 ? primaryGap + leftMax : 0) +
         (rightMax > 0 ? primaryGap + rightMax : 0);
       // Dual-sided maps need more reserved width than single-sided ones, but still less than full bbox width.
@@ -251,7 +337,7 @@ export function createLayoutMetrics(runtimeContext) {
         runtimeContext.LAYOUT_METADATA.VERTICAL_SUBTREE_WIDTH_BLEND_DUAL.def;
       projectedWidth = Math.max(
         compactMinWidth,
-        node.width + (Math.max(node.width, directionalRawWidth) - node.width) * dualSideBlend,
+        nodeWidth + (Math.max(nodeWidth, directionalRawWidth) - nodeWidth) * dualSideBlend,
       );
     }
     if (node.customData?.boundaryId) {
@@ -259,7 +345,7 @@ export function createLayoutMetrics(runtimeContext) {
     }
     const effectiveWidth = Math.min(baseWidth, projectedWidth);
     // Smooth width growth so adding the 2nd/3rd child does not suddenly blow up sibling spacing.
-    const widthExtra = Math.max(0, effectiveWidth - node.width);
+    const widthExtra = Math.max(0, effectiveWidth - nodeWidth);
     const smoothThresholdMultiplier =
       runtimeContext.layoutSettings.VERTICAL_SUBTREE_SMOOTH_THRESHOLD_MULTIPLIER ??
       runtimeContext.LAYOUT_METADATA.VERTICAL_SUBTREE_SMOOTH_THRESHOLD_MULTIPLIER.def;
@@ -275,7 +361,7 @@ export function createLayoutMetrics(runtimeContext) {
       const compressionScale = Math.max(smoothMinScale, runtimeContext.layoutSettings.GAP_X * 2);
       const remaining = widthExtra - softThreshold;
       const compressedRemaining = compressionScale * Math.log1p(remaining / compressionScale);
-      smoothedWidth = node.width + softThreshold + compressedRemaining;
+      smoothedWidth = nodeWidth + softThreshold + compressedRemaining;
     }
     if (placementWidthCache) placementWidthCache.set(nodeId, smoothedWidth);
     return smoothedWidth;
@@ -283,6 +369,10 @@ export function createLayoutMetrics(runtimeContext) {
   return {
     getMindmapOrder,
     getNodeBox,
+    getNodeFootprint,
+    getNodeLayoutBox,
+    captureNodeFootprints,
+    releaseNodeFootprints,
     sortChildrenStable,
     getSubtreeHeight,
     getSubtreeWidth,

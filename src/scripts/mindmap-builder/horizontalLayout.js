@@ -32,7 +32,7 @@ export function createHorizontalLayout(runtimeContext) {
       const localWidthCache = widthCache ?? new Map();
       const eaNode = runtimeContext.ea.getElement(nodeId);
       if (!eaNode) return;
-      const rootBox = runtimeContext.getNodeBox(eaNode, allElements);
+      const rootBox = runtimeContext.getNodeLayoutBox(eaNode, allElements);
       const rootCenter = {
         x: rootBox.minX + rootBox.width / 2,
         y: rootBox.minY + rootBox.height / 2,
@@ -53,7 +53,7 @@ export function createHorizontalLayout(runtimeContext) {
       };
       // If order is not explicitly locked by an operation, sync to visual sequence.
       if (!mustHonorMindmapOrder) {
-        runtimeContext.sortL1NodesBasedOnVisualSequence(l1Nodes, mode, rootCenter);
+        runtimeContext.sortL1NodesBasedOnVisualSequence(l1Nodes, mode, rootCenter, allElements);
       }
       if (mode === "Radial") {
         runtimeContext.layoutL1Nodes(
@@ -74,7 +74,8 @@ export function createHorizontalLayout(runtimeContext) {
         const rightNodes = [];
         if (mode === "Right-Left") {
           l1Nodes.forEach((child) => {
-            const childCX = child.x + child.width / 2;
+            const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
+            const childCX = childBox.minX + childBox.width / 2;
             if (childCX > rootCenter.x) rightNodes.push(child);
             else leftNodes.push(child);
           });
@@ -123,7 +124,8 @@ export function createHorizontalLayout(runtimeContext) {
       const downNodes = [];
       if (mode === "Up-Down") {
         l1Nodes.forEach((child) => {
-          const childCY = child.y + child.height / 2;
+          const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
+          const childCY = childBox.minY + childBox.height / 2;
           if (childCY > rootCenter.y) downNodes.push(child);
           else upNodes.push(child);
         });
@@ -187,24 +189,36 @@ export function createHorizontalLayout(runtimeContext) {
     const node = elementById?.get(nodeId) ?? allElements.find((el) => el.id === nodeId);
     const eaNode = runtimeContext.ea.getElement(nodeId);
     const isPinned = node.customData?.isPinned === true;
+    const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
+    const boxWidth = nodeBox.width;
+    const boxHeight = nodeBox.height;
+    let boxX = nodeBox.minX;
+    let boxY = nodeBox.minY;
     let dx = 0,
       dy = 0;
     if (!isPinned) {
-      const newX = side === 1 ? targetX : targetX - node.width;
-      const newY = targetCenterY - node.height / 2;
+      const newBoxX = side === 1 ? targetX : targetX - boxWidth;
+      const newBoxY = targetCenterY - boxHeight / 2;
+      // Keep the node's own offset inside its footprint; grouped decorations
+      // follow the same translation in the decoration pass.
+      const newX = newBoxX + (eaNode.x - nodeBox.minX);
+      const newY = newBoxY + (eaNode.y - nodeBox.minY);
       dx = newX - eaNode.x;
       dy = newY - eaNode.y;
       eaNode.x = newX;
       eaNode.y = newY;
+      boxX = newBoxX;
+      boxY = newBoxY;
     }
     if (node.customData?.isFolded) return;
-    const currentX = eaNode.x;
-    const currentYCenter = eaNode.y + node.height / 2;
+    const boxCenterY = boxY + boxHeight / 2;
+    const boxRight = boxX + boxWidth;
     let effectiveSide = side;
     const parent = runtimeContext.getParentNode(nodeId, allElements, parentMap);
     if (parent) {
-      const parentCenterX = parent.x + parent.width / 2;
-      const nodeCenterX = currentX + node.width / 2;
+      const parentBox = runtimeContext.getNodeLayoutBox(parent, allElements);
+      const parentCenterX = parentBox.minX + parentBox.width / 2;
+      const nodeCenterX = boxX + boxWidth / 2;
       effectiveSide = nodeCenterX >= parentCenterX ? 1 : -1;
     }
     // Handle Fold Indicator
@@ -212,13 +226,13 @@ export function createHorizontalLayout(runtimeContext) {
       const ind = runtimeContext.ea.getElement(node.customData.foldIndicatorId);
       if (ind) {
         if (effectiveSide === 1) {
-          ind.x = eaNode.x + eaNode.width + runtimeContext.layoutSettings.INDICATOR_OFFSET;
+          ind.x = boxRight + runtimeContext.layoutSettings.INDICATOR_OFFSET;
           ind.textAlign = "left";
         } else {
-          ind.x = eaNode.x - runtimeContext.layoutSettings.INDICATOR_OFFSET - ind.width;
+          ind.x = boxX - runtimeContext.layoutSettings.INDICATOR_OFFSET - ind.width;
           ind.textAlign = "right";
         }
-        ind.y = eaNode.y + eaNode.height / 2 - ind.height / 2;
+        ind.y = boxCenterY - ind.height / 2;
       }
     }
     const textElement = runtimeContext.ea.getBoundTextElement(eaNode).eaElement;
@@ -279,7 +293,9 @@ export function createHorizontalLayout(runtimeContext) {
         if (mustHonorMindmapOrder) {
           return runtimeContext.getMindmapOrder(a) - runtimeContext.getMindmapOrder(b);
         }
-        const dy = a.y - b.y;
+        const boxAY = runtimeContext.getNodeLayoutBox(a, allElements).minY;
+        const boxBY = runtimeContext.getNodeLayoutBox(b, allElements).minY;
+        const dy = boxAY - boxBY;
         if (dy !== 0) return dy;
         return String(a.id).localeCompare(String(b.id));
       });
@@ -300,7 +316,7 @@ export function createHorizontalLayout(runtimeContext) {
         heightCache,
         elementById,
       );
-      let currentY = currentYCenter - subtreeHeight / 2;
+      let currentY = boxCenterY - subtreeHeight / 2;
       const dynamicGapX = runtimeContext.layoutSettings.GAP_X;
       unpinnedChildren.forEach((child) => {
         const childH = runtimeContext.getSubtreeHeight(
@@ -312,7 +328,7 @@ export function createHorizontalLayout(runtimeContext) {
         );
         layoutSubtree(
           child.id,
-          effectiveSide === 1 ? currentX + node.width + dynamicGapX : currentX - dynamicGapX,
+          effectiveSide === 1 ? boxRight + dynamicGapX : boxX - dynamicGapX,
           currentY + childH / 2,
           effectiveSide,
           allElements,
@@ -336,11 +352,12 @@ export function createHorizontalLayout(runtimeContext) {
         currentY += childH + gap;
       });
     }
-    pinnedChildren.forEach((child) =>
-      layoutSubtree(
+    pinnedChildren.forEach((child) => {
+      const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
+      return layoutSubtree(
         child.id,
-        child.x,
-        child.y + child.height / 2,
+        childBox.minX,
+        childBox.minY + childBox.height / 2,
         effectiveSide,
         allElements,
         hasGlobalFolds,
@@ -350,8 +367,8 @@ export function createHorizontalLayout(runtimeContext) {
         mustHonorMindmapOrder,
         rootId,
         parentMap,
-      ),
-    );
+      );
+    });
     // Update Arrows
     children.forEach((child) => {
       const arrow = allElements.find(
@@ -363,11 +380,14 @@ export function createHorizontalLayout(runtimeContext) {
       );
       if (arrow) {
         const eaChild = runtimeContext.ea.getElement(child.id);
-        const childCenterX = eaChild.x + eaChild.width / 2;
-        const parentCenterX = currentX + node.width / 2;
+        const childBox = runtimeContext.getNodeLayoutBox(child, allElements);
+        const childCenterX = childBox.minX + childBox.width / 2;
+        const parentCenterX = boxX + boxWidth / 2;
         const isChildRight = childCenterX > parentCenterX;
-        const sX = isChildRight ? currentX + node.width : currentX;
-        const sY = currentYCenter;
+        // Arrow bindings can only target the node element, so keep the visible
+        // arrow endpoints on the node itself while layout uses the footprint.
+        const sX = isChildRight ? eaNode.x + eaNode.width : eaNode.x;
+        const sY = eaNode.y + eaNode.height / 2;
         const eX = isChildRight ? eaChild.x : eaChild.x + eaChild.width;
         const eY = eaChild.y + eaChild.height / 2;
         runtimeContext.configureArrow({

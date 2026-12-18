@@ -22,7 +22,7 @@ export function createLayout(runtimeContext) {
     if (!runtimeContext.isViewSet()) return;
     const selectedElement = runtimeContext.getMindmapNodeFromSelection();
     if (!selectedElement) return;
-    const run = async (
+    const runPass = async (
       allElements,
       mindmapIds,
       root,
@@ -69,7 +69,7 @@ export function createLayout(runtimeContext) {
             }
           });
         }
-        const rootBox = runtimeContext.getNodeBox(root, allElements);
+        const rootBox = runtimeContext.getNodeLayoutBox(root, allElements);
         const rootCenter = {
           x: rootBox.minX + rootBox.width / 2,
           y: rootBox.minY + rootBox.height / 2,
@@ -93,6 +93,7 @@ export function createLayout(runtimeContext) {
             l1Nodes,
             newMode,
             rootCenter,
+            allElements,
           );
         } else if (!mustHonorMindmapOrder) {
           if (oldMode !== newMode) {
@@ -126,7 +127,8 @@ export function createLayout(runtimeContext) {
               });
             } else {
               l1Nodes.forEach((node) => {
-                const nodeCX = node.x + node.width / 2;
+                const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
+                const nodeCX = nodeBox.minX + nodeBox.width / 2;
                 if (nodeCX > rootCenter.x) rightNodes.push(node);
                 else leftNodes.push(node);
               });
@@ -172,7 +174,8 @@ export function createLayout(runtimeContext) {
               });
             } else {
               l1Nodes.forEach((node) => {
-                const nodeCY = node.y + node.height / 2;
+                const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
+                const nodeCY = nodeBox.minY + nodeBox.height / 2;
                 if (nodeCY > rootCenter.y) downNodes.push(node);
                 else upNodes.push(node);
               });
@@ -245,6 +248,30 @@ export function createLayout(runtimeContext) {
           visualChange,
         };
       });
+    };
+    const run = async (
+      allElements,
+      mindmapIds,
+      root,
+      doVisualSort,
+      sharedSets,
+      mustHonorMindmapOrder = false,
+    ) => {
+      // Footprints must be captured before any node moves in this pass so
+      // virtual boxes stay rigid while grouped decorations translate at the end.
+      runtimeContext.captureNodeFootprints(allElements);
+      try {
+        return await runPass(
+          allElements,
+          mindmapIds,
+          root,
+          doVisualSort,
+          sharedSets,
+          mustHonorMindmapOrder,
+        );
+      } finally {
+        runtimeContext.releaseNodeFootprints();
+      }
     };
     const viewElements = runtimeContext.ea.getViewElements();
     const projectElements = runtimeContext.getMindmapProjectElements(rootId, viewElements);

@@ -63,8 +63,9 @@ export function createFirstLevelLayout(runtimeContext) {
         );
       const sinComp = Math.abs(Math.sin(rad));
       const cosComp = Math.abs(Math.cos(rad));
-      // Projected size of node at this angle
-      const effSize = node.width * sinComp + l1Metrics[i] * cosComp;
+      // Projected size of the node's full layout footprint at this angle
+      const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
+      const effSize = nodeBox.width * sinComp + l1Metrics[i] * cosComp;
       // Angular span of the node (degrees)
       const nodeSpan = (effSize / localR) * (180 / Math.PI);
       // Dynamic Gap: Increases at Poles
@@ -124,10 +125,11 @@ export function createFirstLevelLayout(runtimeContext) {
       const tCX = rootCenter.x + placeR * Math.cos(rad);
       const tCY = rootCenter.y + placeR * Math.sin(rad);
       if (isPinned) {
+        const nodeBox = runtimeContext.getNodeLayoutBox(node, allElements);
         runtimeContext.layoutSubtree(
           node.id,
-          node.x,
-          node.y + node.height / 2,
+          nodeBox.minX,
+          nodeBox.minY + nodeBox.height / 2,
           dynamicSide,
           allElements,
           hasGlobalFolds,
@@ -219,9 +221,10 @@ export function createFirstLevelLayout(runtimeContext) {
       const isPinned = node.customData?.isPinned === true;
       const side = isLeftSide ? -1 : 1;
       const getAngularInfo = (targetNode, height) => {
+        const targetBox = runtimeContext.getNodeLayoutBox(targetNode, allElements);
         const angleRad = Math.atan2(
-          targetNode.y + targetNode.height / 2 - rootCenter.y,
-          targetNode.x + targetNode.width / 2 - rootCenter.x,
+          targetBox.minY + targetBox.height / 2 - rootCenter.y,
+          targetBox.minX + targetBox.width / 2 - rootCenter.x,
         );
         const angleDeg = angleRad * (180 / Math.PI) + 90;
         const normAngle = angleDeg < 0 ? angleDeg + 360 : angleDeg;
@@ -237,10 +240,11 @@ export function createFirstLevelLayout(runtimeContext) {
       const gapSpanDeg = (effectiveGap / radiusY) * (180 / Math.PI);
       const nodeSpanDeg = (nodeHeight / radiusY) * (180 / Math.PI);
       if (isPinned) {
+        const pinnedBox = runtimeContext.getNodeLayoutBox(node, allElements);
         runtimeContext.layoutSubtree(
           node.id,
-          node.x,
-          node.y + node.height / 2,
+          pinnedBox.minX,
+          pinnedBox.minY + pinnedBox.height / 2,
           side,
           allElements,
           hasGlobalFolds,
@@ -334,7 +338,10 @@ export function createFirstLevelLayout(runtimeContext) {
     const count = nodes.length;
     // --- HORIZONTAL DIRECTIONAL LAYOUT (UP/DOWN) ---
     const compressDirectionalWidth = (node, rawWidth) => {
-      const nodeWidth = Math.max(node?.width ?? 0, 1);
+      const nodeWidth = Math.max(
+        node ? runtimeContext.getNodeLayoutBox(node, allElements).width : 0,
+        1,
+      );
       if (rawWidth <= nodeWidth) return rawWidth;
       const extra = rawWidth - nodeWidth;
       const softCapThreshold =
@@ -400,9 +407,10 @@ export function createFirstLevelLayout(runtimeContext) {
       const isPinned = node.customData?.isPinned === true;
       const side = isTopSide ? -1 : 1;
       const getAngularInfo = (targetNode, width) => {
+        const targetBox = runtimeContext.getNodeLayoutBox(targetNode, allElements);
         const angleRad = Math.atan2(
-          targetNode.y + targetNode.height / 2 - rootCenter.y,
-          targetNode.x + targetNode.width / 2 - rootCenter.x,
+          targetBox.minY + targetBox.height / 2 - rootCenter.y,
+          targetBox.minX + targetBox.width / 2 - rootCenter.x,
         );
         const angleDeg = angleRad * (180 / Math.PI);
         const normAngle = angleDeg < 0 ? angleDeg + 360 : angleDeg;
@@ -417,10 +425,11 @@ export function createFirstLevelLayout(runtimeContext) {
       const gapSpanDeg = (effectiveGap / radiusX) * (180 / Math.PI);
       const nodeSpanDeg = (nodeWidth / radiusX) * (180 / Math.PI);
       if (isPinned) {
+        const pinnedBox = runtimeContext.getNodeLayoutBox(node, allElements);
         runtimeContext.layoutSubtreeVertical(
           node.id,
-          node.x + node.width / 2,
-          node.y,
+          pinnedBox.minX + pinnedBox.width / 2,
+          pinnedBox.minY,
           side,
           allElements,
           hasGlobalFolds,
@@ -579,19 +588,23 @@ export function createFirstLevelLayout(runtimeContext) {
    * Newly added nodes (mindmapNew) are always appended to the end of the visual sequence.
    * Returns true if any order was actually updated.
    **/
-  const sortL1NodesBasedOnVisualSequence = (l1Nodes, mode, rootCenter) => {
+  const sortL1NodesBasedOnVisualSequence = (l1Nodes, mode, rootCenter, allElements = null) => {
     if (l1Nodes.length === 0) return false;
     let orderChanged = false;
     const isVerticalMode = ["Up-facing", "Down-facing", "Up-Down"].includes(mode);
+    const getSortBox = (node) =>
+      runtimeContext.getNodeLayoutBox(node, allElements ?? [node]);
     /**
      * Helper to sort by Reading Order: Right-side Top-to-Bottom, then Left-side Top-to-Bottom.
      * This serves as our canonical sequence for all directional modes and mode-switching.
      */
     const sortByReadingOrder = (a, b) => {
-      const aCX = a.x + a.width / 2;
-      const bCX = b.x + b.width / 2;
-      const aCY = a.y + a.height / 2;
-      const bCY = b.y + b.height / 2;
+      const aBox = getSortBox(a);
+      const bBox = getSortBox(b);
+      const aCX = aBox.minX + aBox.width / 2;
+      const bCX = bBox.minX + bBox.width / 2;
+      const aCY = aBox.minY + aBox.height / 2;
+      const bCY = bBox.minY + bBox.height / 2;
       if (isVerticalMode) {
         // Vertical modes: Sort bottom-side (Left->Right) then top-side (Left->Right)
         const aIsBottom = aCY > rootCenter.y;
@@ -603,19 +616,21 @@ export function createFirstLevelLayout(runtimeContext) {
         const aIsR = aCX > rootCenter.x;
         const bIsR = bCX > rootCenter.x;
         if (aIsR !== bIsR) return aIsR ? -1 : 1;
-        return a.y - b.y;
+        return aBox.minY - bBox.minY;
       }
     };
     /** Helper to sort by Angle: Clockwise around the root center. */
     const sortByAngle = (a, b) => {
+      const aBox = getSortBox(a);
+      const bBox = getSortBox(b);
       return (
         runtimeContext.getAngleFromCenter(rootCenter, {
-          x: a.x + a.width / 2,
-          y: a.y + a.height / 2,
+          x: aBox.minX + aBox.width / 2,
+          y: aBox.minY + aBox.height / 2,
         }) -
         runtimeContext.getAngleFromCenter(rootCenter, {
-          x: b.x + b.width / 2,
-          y: b.y + b.height / 2,
+          x: bBox.minX + bBox.width / 2,
+          y: bBox.minY + bBox.height / 2,
         })
       );
     };
